@@ -27,8 +27,8 @@ function AudioEncodeSection() {
   const pollRef = useRef(null)
 
   useEffect(() => {
-    fetch('/api/dolby/audio/formats').then((r) => r.json()).then(setFormatNotes)
-      .catch(() => { /* backend offline -- table just won't render */ })
+    dolby.audioFormats().then(setFormatNotes)
+      .catch((err) => console.error('[DolbyTab] Failed to load audio format notes from backend:', err))
   }, [])
 
   const refresh = useCallback(async () => {

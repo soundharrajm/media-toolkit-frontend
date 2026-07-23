@@ -119,21 +119,13 @@ const FALLBACK_PIXEL_FORMATS = [
   const pollRef = useRef(null)
 
   useEffect(() => {
-    fetch('/api/sdr/pixel_formats')
-      .then((r) => {
-        if (!r.ok) throw new Error(`pixel_formats request failed: HTTP ${r.status}`)
-        return r.json()
-      })
+    sdr.pixelFormats()
       .then((data) => {
         const formats = data.formats && data.formats.length > 0 ? data.formats : FALLBACK_PIXEL_FORMATS
         setPixelFormatOptions(formats)
         if (data.default) setPixelFormat(data.default)
       })
       .catch((err) => {
-        // Log the ACTUAL reason instead of swallowing it silently -- this
-        // is exactly what made the earlier bug invisible. Still fall back
-        // to the full option list rather than leaving the dropdown with
-        // just one entry.
         console.error('[SdrTab] Failed to load pixel formats from backend, using built-in fallback list:', err)
         setPixelFormatOptions(FALLBACK_PIXEL_FORMATS)
       })
