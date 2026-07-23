@@ -100,13 +100,43 @@ export default function SdrTab() {
   const [probeResult, setProbeResult] = useState(null)
   const [probeError, setProbeError] = useState(null)
   const [jobs, setJobs] = useState([])
+// Fallback if /api/sdr/pixel_formats can't be reached -- matches the
+// backend's own PIXEL_FORMATS dict exactly (see sdr.py). Used so the
+// dropdown still shows every real option even if the fetch fails, instead
+// of silently degrading to just the single default -- that's what was
+// actually happening before this fix: the fetch was failing, get caught
+// and swallowed with no logging at all, leaving pixelFormatOptions empty
+// and the dropdown stuck on its one hardcoded fallback option, even though
+// the static reference table below it (no fetch involved) kept showing all
+// four correctly the whole time.
+const FALLBACK_PIXEL_FORMATS = [
+  { value: 'yuv420p', bit_depth: 8, codec: 'libx264', label: '8-bit SDR (default)', typical_use: 'TVs, YouTube, most players' },
+  { value: 'yuv420p10le', bit_depth: 10, codec: 'libx264', label: '10-bit 4:2:0', typical_use: 'Higher-precision SDR intermediate; reduces banding before further grading' },
+  { value: 'yuv422p10le', bit_depth: 10, codec: 'libx265', label: '10-bit 4:2:2 (uses libx265 -- libx264 can\'t encode 4:2:2)', typical_use: 'Professional editing, broadcast' },
+  { value: 'yuv444p10le', bit_depth: 10, codec: 'libx264', label: '10-bit 4:4:4 (no chroma subsampling)', typical_use: 'Color grading, mastering' },
+]
+
   const pollRef = useRef(null)
 
   useEffect(() => {
-    fetch('/api/sdr/pixel_formats').then((r) => r.json()).then((data) => {
-      setPixelFormatOptions(data.formats || [])
-      if (data.default) setPixelFormat(data.default)
-    }).catch(() => { /* backend offline; dropdown just stays on the yuv420p default */ })
+    fetch('/api/sdr/pixel_formats')
+      .then((r) => {
+        if (!r.ok) throw new Error(`pixel_formats request failed: HTTP ${r.status}`)
+        return r.json()
+      })
+      .then((data) => {
+        const formats = data.formats && data.formats.length > 0 ? data.formats : FALLBACK_PIXEL_FORMATS
+        setPixelFormatOptions(formats)
+        if (data.default) setPixelFormat(data.default)
+      })
+      .catch((err) => {
+        // Log the ACTUAL reason instead of swallowing it silently -- this
+        // is exactly what made the earlier bug invisible. Still fall back
+        // to the full option list rather than leaving the dropdown with
+        // just one entry.
+        console.error('[SdrTab] Failed to load pixel formats from backend, using built-in fallback list:', err)
+        setPixelFormatOptions(FALLBACK_PIXEL_FORMATS)
+      })
   }, [])
 
   const refreshJobs = useCallback(async () => {
