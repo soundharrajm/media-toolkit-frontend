@@ -204,6 +204,33 @@ export default function SdrTab() {
             {pixelFormatOptions.find((f) => f.value === pixelFormat)?.typical_use}
           </div>
         )}
+        <div className="format-ref-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Pixel Format</th>
+                <th>Bit Depth</th>
+                <th>HDR/SDR</th>
+                <th>Typical Use</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                { value: 'yuv420p', bitDepth: '8-bit', hdrSdr: 'SDR', use: 'TVs, YouTube, most players' },
+                { value: 'yuv420p10le', bitDepth: '10-bit', hdrSdr: 'HDR10, Dolby Vision', use: 'UHD Blu-ray, HDR streaming' },
+                { value: 'yuv422p10le', bitDepth: '10-bit', hdrSdr: 'Professional', use: 'Editing, broadcast' },
+                { value: 'yuv444p10le', bitDepth: '10-bit', hdrSdr: 'Professional', use: 'Color grading, mastering' },
+              ].map((row) => (
+                <tr key={row.value} className={pixelFormat === row.value ? 'current-format' : ''}>
+                  <td className="mono-cell">{row.value}</td>
+                  <td>{row.bitDepth}</td>
+                  <td>{row.hdrSdr}</td>
+                  <td>{row.use}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="ghost" onClick={handleProbe}>Probe source</button>
           <button onClick={handleConvert}>Start conversion</button>
