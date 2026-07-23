@@ -365,6 +365,110 @@ function DvAuthoringSection() {
 }
 
 /* ================= TOP-LEVEL TAB ================= */
+/* ================= TOOL REFERENCE ================= */
+function ToolReferenceSection() {
+  const [tools, setTools] = useState([])
+  const [query, setQuery] = useState('')
+  const [activeCategory, setActiveCategory] = useState('All')
+  const [expanded, setExpanded] = useState(true)
+
+  useEffect(() => {
+    dolby.toolReference().then(setTools)
+      .catch((err) => console.error('[DolbyTab] Failed to load tool reference:', err))
+  }, [])
+
+  const categories = ['All', ...Array.from(new Set(tools.map((t) => t.category)))]
+
+  const q = query.trim().toLowerCase()
+  const filtered = tools.filter((t) => {
+    if (activeCategory !== 'All' && t.category !== activeCategory) return false
+    if (!q) return true
+    return (
+      t.name.toLowerCase().includes(q) ||
+      t.what.toLowerCase().includes(q) ||
+      t.when.toLowerCase().includes(q) ||
+      t.category.toLowerCase().includes(q)
+    )
+  })
+
+  // Preserve the same category order as the backend list (not alphabetical),
+  // so results read in the same logical order as the reference doc.
+  const orderedCategories = activeCategory === 'All'
+    ? Array.from(new Set(filtered.map((t) => t.category)))
+    : [activeCategory]
+
+  return (
+    <div className="panel">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+           onClick={() => setExpanded(!expanded)}>
+        <p className="panel-title" style={{ margin: 0 }}>
+          {expanded ? '▾' : '▸'} DEE Tool Reference ({tools.length} tools)
+        </p>
+      </div>
+
+      {expanded && (
+        <>
+          <div style={{ display: 'flex', gap: 10, margin: '12px 0', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              placeholder="Search tools, e.g. 'atmos', 'loudness', 'truehd'..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ flex: 1, minWidth: 220 }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                className={cat === activeCategory ? '' : 'ghost'}
+                style={{ padding: '5px 12px', fontSize: 12 }}
+                onClick={() => setActiveCategory(cat)}
+              >
+                {cat}{cat !== 'All' && ` (${tools.filter((t) => t.category === cat).length})`}
+              </button>
+            ))}
+          </div>
+
+          {filtered.length === 0 && (
+            <div className="job-meta">No tools match "{query}"{activeCategory !== 'All' ? ` in ${activeCategory}` : ''}.</div>
+          )}
+
+          {orderedCategories.map((cat) => (
+            <div key={cat} style={{ marginBottom: 18 }}>
+              {activeCategory === 'All' && (
+                <p style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, margin: '10px 0 8px' }}>
+                  {cat}
+                </p>
+              )}
+              {filtered.filter((t) => t.category === cat).map((t, i) => (
+                <div key={i} className="probe-result" style={{ marginTop: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ color: 'var(--accent)', fontSize: 13 }}>{t.name}</strong>
+                    <span
+                      style={{
+                        fontSize: 10, padding: '2px 8px', borderRadius: 10, fontWeight: 700,
+                        background: t.confirmed ? 'rgba(20,122,68,0.14)' : 'rgba(148,98,9,0.14)',
+                        color: t.confirmed ? 'var(--accent)' : 'var(--warn)',
+                      }}
+                    >
+                      {t.confirmed ? 'CONFIRMED' : 'NOT YET CONFIRMED'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, marginTop: 6 }}>{t.what}</div>
+                  <div style={{ fontSize: 12, marginTop: 4, color: 'var(--text-dim)' }}><b>When:</b> {t.when}</div>
+                  <div style={{ fontSize: 11, marginTop: 4, color: 'var(--text-dim)', fontFamily: 'var(--mono)' }}>{t.location}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function DolbyTab() {
   const [dee, setDee] = useState(null)
 
@@ -386,6 +490,7 @@ export default function DolbyTab() {
       <AudioEncodeSection />
       <LoudnessSection />
       <DvAuthoringSection />
+      <ToolReferenceSection />
     </section>
   )
 }

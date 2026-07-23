@@ -116,6 +116,7 @@ export const dolby = {
     }).then(asJson),
   audioJobs: () => apiFetch(`${API_BASE}/api/dolby/audio/jobs`).then(asJson),
   audioFormats: () => apiFetch(`${API_BASE}/api/dolby/audio/formats`).then(asJson),
+  toolReference: () => apiFetch(`${API_BASE}/api/dolby/tool_reference`).then(asJson),
   audioDownloadUrl: (id) => `${API_BASE}/api/dolby/audio/jobs/${id}/download`,
   audioDelete: (id) => apiFetch(`${API_BASE}/api/dolby/audio/jobs/${id}`, { method: 'DELETE' }).then(asJson),
 
