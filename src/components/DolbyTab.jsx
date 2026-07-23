@@ -23,7 +23,13 @@ function AudioEncodeSection() {
   const [channelLayout, setChannelLayout] = useState('')
   const [msg, setMsg] = useState(null)
   const [jobs, setJobs] = useState([])
+  const [formatNotes, setFormatNotes] = useState({})
   const pollRef = useRef(null)
+
+  useEffect(() => {
+    fetch('/api/dolby/audio/formats').then((r) => r.json()).then(setFormatNotes)
+      .catch(() => { /* backend offline -- table just won't render */ })
+  }, [])
 
   const refresh = useCallback(async () => {
     try { setJobs(await dolby.audioJobs()) } catch { /* backend offline */ }
@@ -60,11 +66,24 @@ function AudioEncodeSection() {
         <div>
           <label>Format</label>
           <select value={format} onChange={(e) => setFormat(e.target.value)}>
-            <option value="ddp">Dolby Digital Plus (ddp)</option>
-            <option value="ac4ims">AC-4 Immersive Stereo (ac4ims)</option>
-            <option value="ac4ajoc">AC-4 with Atmos objects (ac4ajoc)</option>
-            <option value="ddpjoc">DDP with Atmos (ddpjoc)</option>
-            <option value="dthd">Dolby TrueHD (dthd)</option>
+            <optgroup label="No DEE needed -- always available">
+              <option value="aac">AAC</option>
+              <option value="mp3">MP3</option>
+              <option value="opus">Opus</option>
+              <option value="vorbis">Vorbis (Ogg)</option>
+              <option value="ac3">AC-3 / Dolby Digital (ffmpeg-native, not certified)</option>
+              <option value="eac3">E-AC-3 / DDP (ffmpeg-native, not certified)</option>
+              <option value="flac">FLAC (lossless)</option>
+              <option value="alac">ALAC (lossless, Apple)</option>
+              <option value="wav">WAV / PCM (lossless)</option>
+            </optgroup>
+            <optgroup label="DEE-certified Dolby (requires DEE_TOOLSET_DIR)">
+              <option value="ddp">Dolby Digital Plus (ddp)</option>
+              <option value="ac4ims">AC-4 Immersive Stereo (ac4ims)</option>
+              <option value="ac4ajoc">AC-4 with Atmos objects (ac4ajoc)</option>
+              <option value="ddpjoc">DDP with Atmos (ddpjoc)</option>
+              <option value="dthd">Dolby TrueHD (dthd)</option>
+            </optgroup>
           </select>
         </div>
         <div>
@@ -80,6 +99,30 @@ function AudioEncodeSection() {
       {msg && (
         <div className="probe-result">
           <span style={msg.ok ? { color: 'var(--accent)' } : {}} className={msg.ok ? '' : 'err-text'}>{msg.text}</span>
+        </div>
+      )}
+
+      {Object.keys(formatNotes).length > 0 && (
+        <div className="format-ref-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Format</th><th>Type</th><th>Needs DEE</th>
+                <th>Converting TO this format</th><th>Converting FROM this format</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(formatNotes).map(([key, note]) => (
+                <tr key={key} className={format === key ? 'current-format' : ''}>
+                  <td className="mono-cell">{key}</td>
+                  <td>{note.lossy ? 'Lossy' : 'Lossless'}</td>
+                  <td>{note.requires_dee ? 'Yes' : 'No'}</td>
+                  <td>{note.convert_to_notes}</td>
+                  <td>{note.convert_from_notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
