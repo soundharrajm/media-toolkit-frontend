@@ -75,6 +75,16 @@ export const thumbnails = {
   remove: (id) => apiFetch(`${API_BASE}/api/thumbnails/jobs/${id}`, { method: 'DELETE' }).then(asJson),
 
   thumbnailUrl: (jobId, ratio) => `${API_BASE}/api/thumbnails/jobs/${jobId}/thumbnail/${ratio}`,
+
+  aspectRatios: () => apiFetch(`${API_BASE}/api/thumbnails/aspect_ratios`).then(asJson),
+
+  addAspectRatio: (payload) =>
+    apiFetch(`${API_BASE}/api/thumbnails/aspect_ratios`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }).then(asJson),
+
+  removeAspectRatio: (name) =>
+    apiFetch(`${API_BASE}/api/thumbnails/aspect_ratios/${encodeURIComponent(name)}`, { method: 'DELETE' }).then(asJson),
 }
 
 // ---------------- Moments ----------------

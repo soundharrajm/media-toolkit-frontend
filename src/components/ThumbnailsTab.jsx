@@ -34,13 +34,27 @@ function ThumbJobCard({ job, onRemove }) {
 export default function ThumbnailsTab() {
   const [contentId, setContentId] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
-  const [ratios, setRatios] = useState('')
+  const [selectedRatios, setSelectedRatios] = useState([])
   const [submitMsg, setSubmitMsg] = useState(null)
   const [batchFile, setBatchFile] = useState(null)
-  const [batchRatios, setBatchRatios] = useState('')
+  const [selectedBatchRatios, setSelectedBatchRatios] = useState([])
   const [batchMsg, setBatchMsg] = useState(null)
   const [jobs, setJobs] = useState([])
+  const [availableRatios, setAvailableRatios] = useState({})
+  const [newRatioName, setNewRatioName] = useState('')
+  const [newRatioWidth, setNewRatioWidth] = useState('')
+  const [newRatioHeight, setNewRatioHeight] = useState('')
+  const [addRatioMsg, setAddRatioMsg] = useState(null)
   const pollRef = useRef(null)
+
+  const refreshRatios = useCallback(async () => {
+    try {
+      const data = await thumbnails.aspectRatios()
+      setAvailableRatios(data || {})
+    } catch (err) {
+      console.error('[ThumbnailsTab] Failed to load aspect ratios:', err)
+    }
+  }, [])
 
   const refreshJobs = useCallback(async () => {
     try {
@@ -52,16 +66,50 @@ export default function ThumbnailsTab() {
   }, [])
 
   useEffect(() => {
+    refreshRatios()
     refreshJobs()
     pollRef.current = setInterval(refreshJobs, 2500)
     return () => clearInterval(pollRef.current)
-  }, [refreshJobs])
+  }, [refreshJobs, refreshRatios])
+
+  function toggleRatio(name, list, setList) {
+    setList(list.includes(name) ? list.filter((r) => r !== name) : [...list, name])
+  }
+
+  async function handleAddRatio() {
+    if (!newRatioName.trim() || !newRatioWidth || !newRatioHeight) {
+      setAddRatioMsg({ ok: false, text: 'Name, width, and height are all required' })
+      return
+    }
+    try {
+      await thumbnails.addAspectRatio({
+        name: newRatioName.trim(),
+        width: parseInt(newRatioWidth, 10),
+        height: parseInt(newRatioHeight, 10),
+      })
+      setAddRatioMsg({ ok: true, text: `Added ${newRatioName.trim()}` })
+      setNewRatioName(''); setNewRatioWidth(''); setNewRatioHeight('')
+      refreshRatios()
+    } catch (e) {
+      setAddRatioMsg({ ok: false, text: e.message })
+    }
+  }
+
+  async function handleRemoveRatio(name) {
+    try {
+      await thumbnails.removeAspectRatio(name)
+      setSelectedRatios((prev) => prev.filter((r) => r !== name))
+      setSelectedBatchRatios((prev) => prev.filter((r) => r !== name))
+      refreshRatios()
+    } catch (err) {
+      console.error('[ThumbnailsTab] Failed to remove ratio:', err)
+    }
+  }
 
   async function handleSubmit() {
     if (!contentId.trim() || !sourceUrl.trim()) { alert('content_id and source_url are required'); return }
     const body = { content_id: contentId.trim(), source_url: sourceUrl.trim() }
-    const parsedRatios = ratios.trim() ? ratios.split(',').map((s) => s.trim()).filter(Boolean) : null
-    if (parsedRatios) body.aspect_ratios = parsedRatios
+    if (selectedRatios.length > 0) body.aspect_ratios = selectedRatios
     try {
       const data = await thumbnails.submit(body)
       setSubmitMsg({ ok: true, text: `Job ${data.job_id} queued.` })
@@ -75,7 +123,7 @@ export default function ThumbnailsTab() {
     if (!batchFile) { alert('Choose a CSV file first'); return }
     const fd = new FormData()
     fd.append('file', batchFile)
-    if (batchRatios.trim()) fd.append('aspect_ratios', batchRatios.trim())
+    if (selectedBatchRatios.length > 0) fd.append('aspect_ratios', selectedBatchRatios.join(','))
     try {
       const data = await thumbnails.submitBatch(fd)
       setBatchMsg({ ok: true, text: `Submitted ${data.submitted}, skipped ${data.skipped}.` })
@@ -88,6 +136,35 @@ export default function ThumbnailsTab() {
   async function handleRemove(id) {
     await thumbnails.remove(id)
     refreshJobs()
+  }
+
+  const ratioNames = Object.keys(availableRatios)
+
+  function RatioCheckboxes({ selected, setSelected }) {
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '8px 0 14px' }}>
+        {ratioNames.length === 0 && <span className="job-meta">No aspect ratios configured yet -- add one below.</span>}
+        {ratioNames.map((name) => {
+          const dims = availableRatios[name]
+          return (
+            <label key={name} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={selected.includes(name)}
+                onChange={() => toggleRatio(name, selected, setSelected)}
+              />
+              {name} <span className="job-meta">({dims.width}&times;{dims.height})</span>
+              <button
+                className="ghost small"
+                style={{ padding: '1px 6px', fontSize: 11 }}
+                onClick={(e) => { e.preventDefault(); handleRemoveRatio(name) }}
+                title={`Remove ${name} preset entirely`}
+              >&times;</button>
+            </label>
+          )
+        })}
+      </div>
+    )
   }
 
   return (
@@ -104,8 +181,8 @@ export default function ThumbnailsTab() {
             <input type="text" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="gs://bucket/video.mp4" />
           </div>
         </div>
-        <label>Aspect ratios (comma separated &mdash; named preset or name=WxH)</label>
-        <input type="text" value={ratios} onChange={(e) => setRatios(e.target.value)} placeholder="16x9, 9x16=1080x1920" />
+        <label>Aspect ratios (leave all unchecked to use every configured ratio)</label>
+        <RatioCheckboxes selected={selectedRatios} setSelected={setSelectedRatios} />
         <button onClick={handleSubmit}>Submit job</button>
         {submitMsg && (
           <div className="probe-result">
@@ -120,13 +197,39 @@ export default function ThumbnailsTab() {
         <p className="panel-title">Batch (CSV upload)</p>
         <label>CSV file (columns: content_id, source_url)</label>
         <input type="file" accept=".csv" onChange={(e) => setBatchFile(e.target.files?.[0] || null)} />
-        <label>Aspect ratios (comma separated, optional)</label>
-        <input type="text" value={batchRatios} onChange={(e) => setBatchRatios(e.target.value)} placeholder="16x9,2x3" />
+        <label>Aspect ratios (leave all unchecked to use every configured ratio)</label>
+        <RatioCheckboxes selected={selectedBatchRatios} setSelected={setSelectedBatchRatios} />
         <button className="ghost" onClick={handleBatchSubmit}>Submit batch</button>
         {batchMsg && (
           <div className="probe-result">
             <span className={batchMsg.ok ? '' : 'err-text'} style={batchMsg.ok ? { color: 'var(--accent)' } : {}}>
               {batchMsg.text}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <p className="panel-title">Add a new aspect ratio</p>
+        <div className="row">
+          <div>
+            <label>Name</label>
+            <input type="text" value={newRatioName} onChange={(e) => setNewRatioName(e.target.value)} placeholder="9x16" />
+          </div>
+          <div>
+            <label>Width (px)</label>
+            <input type="number" value={newRatioWidth} onChange={(e) => setNewRatioWidth(e.target.value)} placeholder="1080" />
+          </div>
+          <div>
+            <label>Height (px)</label>
+            <input type="number" value={newRatioHeight} onChange={(e) => setNewRatioHeight(e.target.value)} placeholder="1920" />
+          </div>
+        </div>
+        <button className="ghost" onClick={handleAddRatio}>Add ratio</button>
+        {addRatioMsg && (
+          <div className="probe-result">
+            <span className={addRatioMsg.ok ? '' : 'err-text'} style={addRatioMsg.ok ? { color: 'var(--accent)' } : {}}>
+              {addRatioMsg.text}
             </span>
           </div>
         )}
