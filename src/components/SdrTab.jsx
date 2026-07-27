@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { sdr, formatBytes, baseName } from '../api.js'
+import { sdr, dolby, formatBytes, baseName } from '../api.js'
 
 const STRATEGY_LABELS = {
   libplacebo: 'libplacebo',
@@ -92,6 +92,7 @@ export default function SdrTab() {
   const [inputPath, setInputPath] = useState('')
   const [audioPath, setAudioPath] = useState('')
   const [audioCodec, setAudioCodec] = useState('aac')
+  const [audioFormats, setAudioFormats] = useState({})
   const [outputName, setOutputName] = useState('')
   const [crf, setCrf] = useState('19')
   const [preset, setPreset] = useState('faster')
@@ -128,6 +129,21 @@ const FALLBACK_PIXEL_FORMATS = [
       .catch((err) => {
         console.error('[SdrTab] Failed to load pixel formats from backend, using built-in fallback list:', err)
         setPixelFormatOptions(FALLBACK_PIXEL_FORMATS)
+      })
+  }, [])
+
+  useEffect(() => {
+    dolby.audioFormats()
+      .then((data) => setAudioFormats(data || {}))
+      .catch((err) => {
+        // Falls back to just the two originally-hardcoded options -- AAC
+        // (always available, no DEE needed) and DDP (needs DEE_TOOLSET_DIR)
+        // -- rather than an empty/broken dropdown if this fetch fails.
+        console.error('[SdrTab] Failed to load audio formats from backend, using minimal fallback list:', err)
+        setAudioFormats({
+          aac: { label: 'AAC', requires_dee: false },
+          ddp: { label: 'Dolby Digital Plus', requires_dee: true },
+        })
       })
   }, [])
 
@@ -189,8 +205,16 @@ const FALLBACK_PIXEL_FORMATS = [
         <div style={{ display: 'flex', gap: 12 }}>
           <input style={{ flex: 2 }} type="text" value={audioPath} onChange={(e) => setAudioPath(e.target.value)} placeholder="E:\2160v2_audio.aac" />
           <select style={{ flex: 1 }} value={audioCodec} onChange={(e) => setAudioCodec(e.target.value)} disabled={!audioPath.trim()}>
-            <option value="aac">AAC (default, always available)</option>
-            <option value="ddp">Dolby Digital Plus (requires DEE_TOOLSET_DIR)</option>
+            <optgroup label="No DEE needed -- always available">
+              {Object.entries(audioFormats)
+                .filter(([, f]) => !f.requires_dee)
+                .map(([key, f]) => <option key={key} value={key}>{f.label || key}</option>)}
+            </optgroup>
+            <optgroup label="DEE-certified Dolby (requires DEE_TOOLSET_DIR)">
+              {Object.entries(audioFormats)
+                .filter(([, f]) => f.requires_dee)
+                .map(([key, f]) => <option key={key} value={key}>{f.label || key}</option>)}
+            </optgroup>
           </select>
         </div>
         <div className="row3">
